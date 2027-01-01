@@ -13,6 +13,7 @@ os.environ.update(
     ENVIRONMENT="development",
     SMTP_HOST="",
     S3_BUCKET="",
+    POSTGRES_FILES="false",
     AI_KEY="",
     RAZORPAY_SECRET="",
     TWILIO_TOKEN="",

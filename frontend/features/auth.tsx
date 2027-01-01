@@ -1,4 +1,5 @@
 'use client'
+import { catalogueOnly, Unavailable } from '@/components/availability'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
@@ -41,6 +42,7 @@ export function Auth({ page }: { page: string }) {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({ resolver: zodResolver(schema) })
+  if (catalogueOnly) return <Unavailable />
   const requested = query.get('next') || ''
   const dest = requested.startsWith('/desk') ? requested : '/desk'
   const alternate = (login ? '/register' : '/login') + '?next=' + encodeURIComponent(dest)

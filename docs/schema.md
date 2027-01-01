@@ -137,6 +137,15 @@ All tables have a UUID primary key and timezone-aware created_at and updated_at 
 | created_at | DATETIME | no |  |
 | updated_at | DATETIME | no |  |
 
+## file_payloads
+
+| Column | Type | Nullable | References |
+| --- | --- | --- | --- |
+| id | CHAR(32) | no | files.id |
+| payload | BLOB | no |  |
+| created_at | DATETIME | no |  |
+| updated_at | DATETIME | no |  |
+
 ## technician_documents
 
 | Column | Type | Nullable | References |

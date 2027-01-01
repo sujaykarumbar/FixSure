@@ -494,3 +494,24 @@ def test_reject_quote_and_redispatch():
     assert api(new, "GET", "/dashboard")["invitations"] == 1
     api(new, "POST", url + "/decline", dict(reason="Outside available hours"))
     assert api(c, "GET", url)["status"] == "request_received"
+
+
+def test_postgres_uploads_and_render_url(monkeypatch):
+    from app.core.db import Factory
+    from app.core.settings import Settings
+    from app.models import FilePayload
+
+    db_url = "postgresql://unit:example@internal:5432/fixsure"
+    config = Settings(database_url=db_url, postgres_files=True)
+    assert config.database_url == db_url.replace("postgresql:", "postgresql+psycopg:")
+    monkeypatch.setattr(cfg, "postgres_files", True)
+    owner = account("Owner")
+    guest = account("Guest")
+    id = photo(owner, "appliance")
+    raw = api(owner, "GET", "/files/" + id)
+    assert raw.startswith(b"\xff\xd8")
+    api(guest, "GET", "/files/" + id, code=403)
+    with Factory.begin() as db:
+        assert db.get(FilePayload, id).payload == raw
+    monkeypatch.setattr(cfg, "postgres_files", False)
+    assert api(owner, "GET", "/files/" + id) == raw

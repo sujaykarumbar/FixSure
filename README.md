@@ -4,6 +4,14 @@
 
 FixSure connects appliance owners, technicians and administrators. The first market uses Indian PIN codes, INR and local appointment times. The UI uses Next.js App Router, TypeScript, Tailwind, shadcn-style source components, Lucide, React Hook Form, Zod, TanStack Query and Recharts. A FastAPI service owns the PostgreSQL ledger and all authorisation decisions.
 
+## Deploy with Render and Vercel
+
+The Render Blueprint provisions the Docker API and a private PostgreSQL database in Singapore. It generates a signing secret, runs Alembic and seeds the catalogue. The free database expires after 30 days. Back up data and move to a durable plan before using the app for real customer records.
+
+[Open the Render Blueprint](https://render.com/deploy?repo=https://github.com/sujaykarumbar/FixSure)
+
+Set FRONTEND_URL on Render to your exact Vercel origin. Set BACKEND_URL on Vercel to the assigned HTTPS API origin and rebuild the frontend. Without that variable, Vercel shows a read-only catalogue. The Blueprint sets POSTGRES_FILES=true so uploads survive web service restarts. It does not provision external email, SMS, payment or AI credentials. See docs/deployment.md for release checks and operating limits.
+
 ## Run locally
 
 From the extracted FixSure folder, use Python 3.12 and Docker Compose v2. The setup command creates random local secrets once. It refuses to overwrite configuration.
@@ -53,4 +61,4 @@ Open [FixSure](http://localhost:3000) using the exact host shown. The [health en
 
 ## Release status
 
-This is a source distribution for integration and staging. No live infrastructure or provider accounts are included. Read the testing and deployment guides before processing real identities, money or service records.
+This repository includes deployment configuration. Credentials and uploaded records stay outside Git. Read the testing and deployment guides before processing real identities, money or service records.

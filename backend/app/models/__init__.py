@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     UniqueConstraint,
     Uuid,
 )
@@ -124,6 +125,14 @@ class File(Base):
     mime = string()
     purpose = string()
     size = number()
+
+
+class FilePayload(Base):
+    """Private bytes fetched separately so metadata responses never include payloads."""
+
+    __tablename__ = "file_payloads"
+    id = C(Uuid(as_uuid=False), ForeignKey("files.id", ondelete="CASCADE"), primary_key=True)
+    payload = C(LargeBinary, nullable=False)
 
 
 class Document(Base):

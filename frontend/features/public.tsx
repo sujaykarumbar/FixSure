@@ -1,4 +1,5 @@
 'use client'
+import { catalogueOnly, Unavailable } from '@/components/availability'
 import Link from 'next/link'
 import { useState } from 'react'
 import {
@@ -24,6 +25,17 @@ import { Button } from '@/components/ui/button'
 import { useApi } from '@/hooks/useApi'
 import type { Category } from '@/types'
 import { api } from '@/services/api'
+const catalogue = [
+  ['Air conditioner', 'Cooling, drainage and airflow'],
+  ['Refrigerator', 'Cooling, leaks and unusual noise'],
+  ['Washing machine', 'Drainage, spin and wash cycles'],
+  ['Television', 'Display, audio and power'],
+  ['Microwave', 'Heating, door and turntable'],
+  ['Water purifier', 'Filters, water flow and leaks'],
+  ['Dishwasher', 'Cleaning, drainage and racks'],
+  ['Electrical equipment', 'Water heaters and other electrical equipment'],
+  ['Other appliances', 'Tell us which appliance needs attention'],
+]
 const nav = [
   ['Services', '/services'],
   ['How it works', '/how-it-works'],
@@ -189,7 +201,7 @@ function Hero() {
   )
 }
 function Services({ all = false }: { all?: boolean }) {
-  const q = useApi<Category[]>('/categories', false)
+  const q = useApi<Category[]>(catalogueOnly ? '' : '/categories', false)
   return (
     <section className="wrap service-section">
       <div className="section-heading">
@@ -200,7 +212,20 @@ function Services({ all = false }: { all?: boolean }) {
           </Link>
         )}
       </div>
-      {q.isError ? (
+      {catalogueOnly ? (
+        <div className="stack">
+          <div className="services">
+            {catalogue.slice(0, all ? undefined : 6).map(([name, description], position) => (
+              <Link key={name} href={all ? '/how-it-works' : '/services'}>
+                <Product position={position} />
+                <strong>{name}</strong>
+                {all && <small>{description}</small>}
+              </Link>
+            ))}
+          </div>
+          <small>Service catalogue only. Accounts and bookings are temporarily unavailable.</small>
+        </div>
+      ) : q.isError ? (
         <button className="error" onClick={() => q.refetch()}>
           Services unavailable. Retry
         </button>
@@ -309,6 +334,7 @@ function FAQ() {
 }
 function Contact() {
   const [msg, setMsg] = useState('')
+  if (catalogueOnly) return <Unavailable />
   return (
     <section className="narrow block-section">
       <h1>Contact us</h1>

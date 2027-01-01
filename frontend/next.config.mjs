@@ -1,11 +1,15 @@
-const backend = process.env.BACKEND_URL || 'http://127.0.0.1:8000'
+const backend = process.env.BACKEND_URL || (process.env.VERCEL ? '' : 'http://127.0.0.1:8000')
+if (backend && process.env.VERCEL && !backend.startsWith('https://'))
+  throw Error('Set an HTTPS BACKEND_URL')
 export default {
+  env: { NEXT_PUBLIC_CATALOGUE_ONLY: String(!backend) },
   poweredByHeader: false,
   devIndicators: false,
   output: 'standalone',
   httpAgentOptions: { keepAlive: false },
   experimental: { cpus: 2 },
   async rewrites() {
+    if (!backend) return []
     return [{ source: '/api/:path*', destination: backend + '/api/:path*' }]
   },
   async headers() {

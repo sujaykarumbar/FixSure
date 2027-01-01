@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     frontend_url: str = "http://localhost:3000"
     file_root: str = "private"
+    postgres_files: bool = False
     s3_bucket: str = ""
     s3_endpoint: str = ""
     s3_region: str = "ap-south-1"
@@ -28,6 +29,14 @@ class Settings(BaseSettings):
     razorpay_secret: str = ""
     commission_bps: int = Field(default=1000, ge=0, le=10000)
 
+    @field_validator("database_url")
+    @classmethod
+    def postgres_driver(cls, url: str) -> str:
+        # Render provides a standard PostgreSQL URL. Use psycopg 3 explicitly.
+        if url.startswith(("postgres://", "postgresql://")):
+            return "postgresql+psycopg://" + url.split("://", 1)[1]
+        return url
+
     @property
     def production(self):
         return self.environment != "development"
@@ -36,7 +45,7 @@ class Settings(BaseSettings):
 cfg = Settings()
 if cfg.production and (
     not cfg.frontend_url.startswith("https://")
-    or not cfg.s3_bucket
+    or not (cfg.s3_bucket or cfg.postgres_files)
     or not cfg.database_url.startswith("postgresql+psycopg://")
 ):
-    raise RuntimeError("Production requires HTTPS, private S3 and PostgreSQL")
+    raise RuntimeError("Production requires HTTPS, PostgreSQL and durable private file storage")

@@ -6,11 +6,12 @@ from typing import Literal
 import boto3
 from fastapi import APIRouter, HTTPException, Response, UploadFile
 from PIL import Image, ImageOps
+from sqlalchemy.orm import object_session
 
 from app.api.auth import Me
 from app.core.db import DB, add, audit, check, get, one
 from app.core.settings import cfg
-from app.models import Booking, File, Media, Photo, Repair, Request, Tech
+from app.models import Booking, File, FilePayload, Media, Photo, Repair, Request, Tech
 from app.schemas import ID
 
 router = APIRouter()
@@ -23,7 +24,9 @@ def client():
 
 def save(db, uid, raw, mime, purpose):
     f = add(db, File, owner_id=uid, mime=mime, purpose=purpose, size=len(raw))
-    if cfg.s3_bucket:
+    if cfg.postgres_files:
+        add(db, FilePayload, id=f.id, payload=raw)
+    elif cfg.s3_bucket:
         client().put_object(Bucket=cfg.s3_bucket, Key=f.id, Body=raw, ContentType=mime)
     else:
         root = Path(cfg.file_root)
@@ -33,8 +36,14 @@ def save(db, uid, raw, mime, purpose):
 
 
 def read(f):
+    # Preserve access to existing records if a deployment later switches to S3.
+    db = object_session(f)
+    content = db.get(FilePayload, f.id) if db is not None else None
+    if content is not None:
+        return content.payload
     if cfg.s3_bucket:
         return client().get_object(Bucket=cfg.s3_bucket, Key=f.id)["Body"].read()
+    check(not cfg.production, "Stored file unavailable", 404)
     return (Path(cfg.file_root) / f.id).read_bytes()
 
 

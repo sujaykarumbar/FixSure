@@ -5,7 +5,7 @@ This project is prepared for a Next.js host, a Python web service, a worker and 
 ## Provision in order
 
 1. Create separate staging and production PostgreSQL databases. Require encrypted connections. Use a private, encrypted S3-compatible bucket with public access blocked and a service identity scoped to the bucket. Configure retention, versioning and restore testing.
-2. For Render, Railway or a similar host, select backend as the service root and build its Dockerfile. Set the values in [installation.md](installation.md) using the host's secret store. Set ENVIRONMENT to production, FRONTEND_URL to the exact public HTTPS web origin and DATABASE_URL to a postgresql+psycopg URL with the required TLS parameters. Production startup requires a private bucket name. Use a supported PostgreSQL service region and back up before applying schema changes.
+2. For Render, Railway or a similar host, select backend as the service root and build its Dockerfile. Set the values in [installation.md](installation.md) using the host's secret store. For the bundled Render Blueprint, PostgreSQL also holds private uploads. When moving new uploads to S3, remove POSTGRES_FILES and set up the private bucket. Set ENVIRONMENT to production, FRONTEND_URL to the exact public HTTPS web origin and DATABASE_URL to a postgresql+psycopg URL with the required TLS parameters. Production startup requires a private bucket or POSTGRES_FILES=true. Use a supported PostgreSQL service region and back up before applying schema changes.
 3. Run the migration and catalogue seed once per release before starting replicas. Use a release job or shell with the same environment as the API.
 
 ```sh

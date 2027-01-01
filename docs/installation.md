@@ -47,6 +47,7 @@ For manual setup, copy the example files into root .env, backend/.env and fronte
 | Frontend | BACKEND_URL | FastAPI origin without trailing slash, no /api suffix |
 | Backend | DATABASE_URL, JWT_SECRET | postgresql+psycopg://user:password@host:5432/database and a random secret of at least 32 characters |
 | Backend | ENVIRONMENT, FRONTEND_URL | development locally. Use production and the exact HTTPS origin for deployment |
+| Backend | POSTGRES_FILES | Set true to store private attachments transactionally in PostgreSQL. Monitor database capacity. |
 | Backend | FILE_ROOT | Development private directory, relative to the backend process or absolute |
 | Backend | S3_BUCKET, S3_REGION, S3_ENDPOINT | Private bucket, region and optional compatible HTTPS endpoint. Supply AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY as process variables or use a workload role |
 | Backend | SMTP_HOST, SMTP_PORT, SMTP_FROM, SMTP_USER, SMTP_PASSWORD | STARTTLS email, default port 587. Required for verification and reset links |
