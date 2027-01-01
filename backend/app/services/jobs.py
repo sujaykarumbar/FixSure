@@ -64,7 +64,16 @@ def state(db, b, me, status, note=""):
 def invites(db, b, r, me, ids):
     for id in ids:
         add(db, Offer, booking_id=b.id, technician_id=id)
-        notify(db, id, "New service request in " + r.pin, b)
+        notify(
+            db,
+            id,
+            "New service request · "
+            + r.snapshot["category"]
+            + " in "
+            + r.pin
+            + ". Accept or decline in My jobs.",
+            b,
+        )
     if ids:
         state(db, b, me, "technician_assigned")
 
@@ -211,8 +220,15 @@ def detail(db, b, r, me):
         return many(db, model, booking_id=b.id)
 
     tech = get(db, User, b.technician_id) if b.technician_id else None
+    other = None
+    if tech and b.status in ("confirmed", "on_the_way", "in_progress"):
+        if me.id == r.customer_id:
+            other = tech
+        elif me.id == b.technician_id:
+            other = get(db, User, r.customer_id)
     return dict(
         **summary(db, b, me),
+        contact={"name": other.name, "phone": other.phone} if other and other.active else None,
         appliance_id=r.appliance_id if full else None,
         request_id=r.id,
         address=r.address if full else None,

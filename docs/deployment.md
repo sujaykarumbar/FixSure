@@ -1,6 +1,6 @@
 # Staging and deployment guide
 
-This project is prepared for a Next.js host, a Python web service, a worker and managed PostgreSQL. No hosted resources are created by the setup script.
+This project is prepared for a Next.js host, a Python web service and managed PostgreSQL. No hosted resources are created by the setup script.
 
 ## Provision in order
 
@@ -14,7 +14,7 @@ python -m app.bootstrap
 alembic check
 ```
 
-4. Start the web service with the backend image's default command. The health path is /api/health. Configure the proxy to limit request bodies to 4.2 MB and explicitly trust only the deployment's own forwarding proxies. Avoid caching authenticated responses. Use a separate worker from the same image with command `python -m app.services.notifications`. Supervise worker restarts and monitor failed and queued records.
+4. Start the web service with the backend image's default command. The health path is /api/health. Configure the proxy to limit request bodies to 4.2 MB and explicitly trust only the deployment's own forwarding proxies. Avoid caching authenticated responses. The web service runs the configured notification queues. An extra SMTP or SMS worker is optional. Monitor failed and queued deliveries.
 5. In a private interactive backend shell, provision an administrator using `python -m app.bootstrap --admin your-address@example.com`. Replace the address with one you control. Store passwords securely and restrict access to deployment consoles.
 6. Import the frontend directory as a Next.js project on Vercel. Use npm ci, npm run build, Node 24 and a server-only BACKEND_URL pointing to the API HTTPS origin. Keep database, signing, messaging, storage, AI and payment secrets exclusively on the backend. The rewrite is built into the frontend. Rebuild if that URL changes. Keep preview deployments on separate data and use a fixed staging origin for cookies and origin checks.
 7. Test the root page, /api/health through the frontend, login, refresh, upload, notifications, quote approval, PDF delivery and logout on the final domain. Run the browser tests against disposable staging data only. Review server errors and reconcile financial records before accepting real orders.
@@ -39,3 +39,9 @@ alembic check
 ## Rollback
 
 Keep prior web and API images. For a frontend regression revert the deployment. For a database change, pause writes and assess migration reversibility before proceeding. The initial migration's downgrade drops tables. Never run it against a populated production database as a rollback shortcut. Restore a tested backup when necessary.
+
+## Browser alerts
+
+Set VAPID_PRIVATE_KEY to a persistent URL-safe base64-encoded P-256 PKCS8 DER private key in the backend environment. Keep this value out of Git and the frontend. Configure FRONTEND_URL with the exact HTTPS site origin. The API exposes only the matching public key to authenticated subscribers. Keep the same private key across releases. After changing it, clear stale browser subscriptions and subscribe again.
+
+Live alerts do not require a provider. A signed-in user can enable browser notifications from the notification bell. Only test push delivery on devices whose owners have opted in. An accepted provider response does not guarantee the operating system displayed the alert. Free service sleep and device power-saving settings can delay delivery. Email and SMS or WhatsApp require separate provider configuration.

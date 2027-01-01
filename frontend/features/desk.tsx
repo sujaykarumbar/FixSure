@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { LiveBell, AlertSettings, HelpLinks, SupportInbox } from './alerts'
 import {
   LayoutDashboard,
   CalendarDays,
@@ -54,6 +55,7 @@ const menu: Record<string, [string, LucideIcon]> = {
   profile: ['Profile', UserRound],
   assistant: ['AI assistant', MessagesSquare],
   application: ['Verification', ShieldCheck],
+  support: ['Contact support', Mail],
   categories: ['Services', Layers],
   users: ['Users & verification', Users],
   reviews: ['Reviews', Star],
@@ -138,6 +140,22 @@ function Overview({ user: u }: { user: User }) {
           </Button>
         )}
       </div>
+      {admin && (
+        <Card title="Review applications">
+          <p>
+            {d.pending} technician applications awaiting review. Check documents and service coverage
+            before approval.
+          </p>
+          <div className="actions">
+            <Link className="link" href="/desk/users">
+              Review technicians →
+            </Link>
+            <Link className="link" href="/desk/contact">
+              Open support inbox →
+            </Link>
+          </div>
+        </Card>
+      )}
       <div className={'metrics ' + (admin ? 'admin' : tech ? 'technician' : '')}>
         {Object.entries(stats).map(([k, v]) => (
           <div className="card" key={k}>
@@ -224,6 +242,11 @@ function Overview({ user: u }: { user: User }) {
           notes.data.map((n) => (
             <div key={n.id}>
               <p>{n.body}</p>
+              {(n.booking_id || n.target) && (
+                <Link className="link" href={n.target || '/desk/jobs/' + n.booking_id}>
+                  View update →
+                </Link>
+              )}
               <small>{date(n.created_at)}</small>
             </div>
           ))
@@ -275,9 +298,12 @@ function Content({ me, view, id }: { me: User; view: string; id?: string }) {
       return <Payments me={me} />
     case 'profile':
       return <Profile user={me} />
+    case 'support':
+      return <SupportInbox user={me} />
     case 'notifications':
       return (
         <>
+          <AlertSettings />
           <Act label="Mark all read" path="/notifications/read" />
           <Paged<Notice>
             path="/notifications"
@@ -288,8 +314,15 @@ function Content({ me, view, id }: { me: User; view: string; id?: string }) {
                   {n.body}
                 </strong>
                 <small>
-                  {date(n.created_at)} · Email {n.email_state} · Mobile {n.mobile_state}
+                  {date(n.created_at)} · {n.seen ? 'Read' : 'Unread'}
+                  {n.email_state !== 'unconfigured' && ' · Email ' + n.email_state}
+                  {n.mobile_state !== 'unconfigured' && ' · Mobile ' + n.mobile_state}
                 </small>
+                {n.target && (
+                  <Link className="link" href={n.target}>
+                    View update →
+                  </Link>
+                )}
                 {n.booking_id && (
                   <Link className="link" href={'/desk/jobs/' + n.booking_id}>
                     Open booking
@@ -317,7 +350,12 @@ export function Desk({ view, id }: { view: string; id?: string }) {
         <Loading error={account.error} />
       </main>
     )
-  const routes = [...sections[me.role], 'notifications', 'profile']
+  const routes = [
+    ...sections[me.role],
+    'notifications',
+    ...(me.role === 'admin' ? [] : ['support']),
+    'profile',
+  ]
   const label = (k: string) =>
     me.role === 'technician' && k === 'payments'
       ? 'Earnings'
@@ -376,9 +414,7 @@ export function Desk({ view, id }: { view: string; id?: string }) {
                   ? 'Booking #' + id.slice(0, 8)
                   : label(view)}
             </h1>
-            <Link aria-label="Notifications" href="/desk/notifications">
-              <Bell size={20} />
-            </Link>
+            <LiveBell key={me.id} user={me} />
           </div>
           {me.role === 'technician' && ['overview', 'jobs'].includes(view) && !id && (
             <Card
@@ -405,6 +441,7 @@ export function Desk({ view, id }: { view: string; id?: string }) {
                   <Link href="/desk/application" className="link">
                     View verification details →
                   </Link>
+                  <HelpLinks />
                 </>
               )}
             </Card>

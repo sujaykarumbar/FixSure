@@ -18,6 +18,7 @@ from app.models import (
     User,
 )
 from app.schemas import ID, Application, ContactInput, Device
+from app.services.notifications import admins, notify
 from app.services.storage import owned
 
 router = APIRouter()
@@ -25,7 +26,9 @@ router = APIRouter()
 
 @router.post("/contact", status_code=201)
 def contact(p: ContactInput, db: DB):
-    return {"id": add(db, Contact, **p.model_dump()).id}
+    contact = add(db, Contact, **p.model_dump())
+    admins(db, "New public support enquiry.", "/desk/contact")
+    return {"id": contact.id}
 
 
 @router.get("/categories")
@@ -60,6 +63,13 @@ def application(p: Application, db: DB, me: Technician):
     t.status = "pending"
     t.reason = ""
     audit(db, me, "application submitted", t)
+    admins(db, "New technician application ready to review.", "/desk/users")
+    notify(
+        db,
+        me.id,
+        "Application submitted. An administrator must review your documents.",
+        target="/desk/application",
+    )
     return profile(db, me)
 
 

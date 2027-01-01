@@ -396,6 +396,23 @@ export function JobView({ id, me }: { id: string; me: User }) {
           </p>
         )}
         {j.technician && <p>Technician · {j.technician}</p>}
+        {j.contact && (
+          <div className="actions">
+            {j.contact.phone && (
+              <Button asChild size="sm">
+                <a href={'tel:' + j.contact.phone}>Call {j.contact.name}</a>
+              </Button>
+            )}
+            <a href="#conversation" className="link">
+              Message {j.contact.name} →
+            </a>
+          </div>
+        )}
+        {!admin && (
+          <Link className="link" href="/desk/support">
+            Contact support
+          </Link>
+        )}
         <div className="actions">
           {j.media.map((m) => (
             <FileView key={m.id} id={m.id} mime={m.mime} />
@@ -473,6 +490,7 @@ export function JobView({ id, me }: { id: string; me: User }) {
       )}
       {j.technician_id && (
         <Card title="Booking messages">
+          <div id="conversation" />
           {j.messages.map((m) => (
             <div className="hint" key={m.id}>
               <small>

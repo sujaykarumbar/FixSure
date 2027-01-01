@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str
     jwt_secret: str = Field(min_length=32)
     first_admin_token: str = ""
+    vapid_private_key: str = ""
     environment: str = "development"
     frontend_url: str = "http://localhost:3000"
     file_root: str = "private"

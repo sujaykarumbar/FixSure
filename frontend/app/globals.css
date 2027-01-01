@@ -1305,3 +1305,49 @@ input[type='checkbox'] {
     padding: 19px;
   }
 }
+
+.fs-bell {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  color: var(--blue);
+  background: #eaf2ff;
+  border-radius: 50px;
+}
+.fs-bell b {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  padding: 3px 5px;
+  min-width: 21px;
+  border: 2px solid white;
+  border-radius: 20px;
+  background: #bb354a;
+  color: white;
+  font-size: 11px;
+  line-height: 1;
+  text-align: center;
+}
+.fs-bell span { font-size: 12px; }
+.fs-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 24px;
+  z-index: 40;
+  display: flex;
+  gap: 14px;
+  width: min(390px, calc(100vw - 40px));
+  align-items: flex-start;
+  background: #102c57;
+  color: white;
+  box-shadow: 0 12px 34px #0a224431;
+  padding: 18px;
+  border-radius: 15px;
+  pointer-events: auto;
+}
+.fs-toast > svg { flex-shrink: 0; color: #80e1cf; }
+.fs-toast a { display: grid; gap: 5px; flex: 1; overflow-wrap: anywhere; }
+.fs-toast span { color: #e7f1ff; font-size: 14px; line-height: 1.5; }
+.fs-toast button { padding: 3px; color: white; }

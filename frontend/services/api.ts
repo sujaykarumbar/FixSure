@@ -32,11 +32,13 @@ export async function api<T = unknown>(
   payload?: unknown,
   auth = true,
   blob = false,
+  signal?: AbortSignal,
 ): Promise<T> {
   const run = () =>
     fetch('/api' + path, {
       method,
       cache: 'no-store',
+      signal,
       headers: {
         ...(payload && !(payload instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
         ...(['/auth/register', '/auth/login', '/auth/first-admin'].includes(path)
@@ -52,12 +54,12 @@ export async function api<T = unknown>(
   try {
     if (auth && !token) await refresh()
     result = await run()
-    if (auth && result.status === 401) {
+    if (!signal?.aborted && auth && result.status === 401) {
       await refresh()
       result = await run()
     }
   } catch (e) {
-    if (auth && e instanceof Error && e.message === 'Sign in to continue')
+    if (!signal?.aborted && auth && e instanceof Error && e.message === 'Sign in to continue')
       window.location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search))
     throw e
   }

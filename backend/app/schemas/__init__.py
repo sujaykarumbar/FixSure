@@ -165,3 +165,9 @@ class ContactInput(Email, Reply):
 
 class Reference(Body):
     reference: Name
+
+
+class Subscription(Body):
+    endpoint: str = Field(min_length=20, max_length=1900)
+    public_key: str = Field(pattern=r"^[A-Za-z0-9_-]{87}$")
+    auth_secret: str = Field(pattern=r"^[A-Za-z0-9_-]{22}$")

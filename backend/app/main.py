@@ -10,14 +10,15 @@ from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from app.ai import provider
-from app.api import auth, catalog, finance, jobs, management
+from app.api import alerts, auth, catalog, finance, jobs, management
 from app.api.auth import digest
 from app.core.db import DB, Factory
 from app.core.settings import cfg
 from app.models import Audit
 from app.services import reports, storage
+from app.services.push import lifespan
 
-app = FastAPI(title="FixSure", version="1.0", docs_url="/docs", redoc_url=None)
+app = FastAPI(lifespan=lifespan, title="FixSure", version="1.0", docs_url="/docs", redoc_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[cfg.frontend_url],
@@ -51,7 +52,7 @@ async def guard(request: Request, call_next):
         return JSONResponse({"detail": "File too large"}, 413)
     route = request.url.path.split("/")
     group = route[2] if len(route) > 2 else ""
-    cap = {"ai": 10, "auth": 45, "contact": 6, "files": 120}.get(group, 450)
+    cap = {"support": 12, "ai": 10, "auth": 45, "contact": 6, "files": 120}.get(group, 450)
     key = (request.client.host if request.client else "unknown") + "|" + group
     ts = time.monotonic()
     if len(buckets) > 5000:
@@ -97,11 +98,12 @@ def health(db: DB):
     return {
         "status": "ok",
         "ai": bool(cfg.ai_model and cfg.ai_key and cfg.ai_base),
+        "browser_push": bool(cfg.vapid_private_key),
         "voice": bool(cfg.speech_model and cfg.ai_key and cfg.ai_base),
         "payments": bool(cfg.razorpay_key and cfg.razorpay_secret),
         "email": bool(cfg.smtp_host and cfg.smtp_from),
     }
 
 
-for module in [auth, catalog, storage, jobs, finance, management, reports, provider]:
+for module in [alerts, auth, catalog, storage, jobs, finance, management, reports, provider]:
     app.include_router(module.router, prefix="/api", tags=[module.__name__.split(".")[-1]])

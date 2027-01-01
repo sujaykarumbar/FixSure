@@ -20,6 +20,12 @@ In Users & verification, review the technician's documents, identity, appliance 
 
 A technician receives a job when active, approved and covering both the appliance category and the six-digit PIN. A future request with no invitation history is automatically checked again when a technician is approved. Check My jobs and Notifications. If the appointment has passed, the customer can reschedule. If an earlier invitation was declined, the customer can choose Find more technicians. Invitations stay private to the relevant accounts.
 
+## Notifications and support
+
+The bell displays the unread count and opens the notification history. A live alert links to the latest update. Select Enable browser notifications and grant permission on each device to receive background alerts when available. The same account can also review past notices after reconnecting.
+
+Technicians can contact the administrators from Verification. Signed-in customers can use Contact support. Administrators can reply in Support inbox and review pending applications in Users & verification. During a confirmed, active visit the participants can call each other or use booking messages.
+
 ## Run locally
 
 From the extracted FixSure folder, use Python 3.12 and Docker Compose v2. The setup command creates random local secrets once. It refuses to overwrite configuration.

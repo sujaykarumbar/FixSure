@@ -352,10 +352,12 @@ class Message(Base):
 
 class Notice(Base):
     __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notifications_user_time", "user_id", "created_at", "id"),)
     user_id = fk("users")
     booking_id = fk("bookings", nullable=True)
     body = string()
     seen = flag()
+    target = C(S, nullable=True)
     email_state = string("unconfigured")
     mobile_state = string("unconfigured")
 
@@ -370,6 +372,32 @@ class Audit(Base):
 
 class Contact(Base):
     __tablename__ = "contact_requests"
+    user_id = fk("users", nullable=True)
+    reply = C(S, nullable=True)
     name = string()
     email = string()
     body = string()
+
+
+class PushDevice(Base):
+    __tablename__ = "push_devices"
+    session_id = fk("sessions", True)
+    user_id = fk("users")
+    endpoint = string()
+    public_key = string()
+    auth_secret = string()
+    __table_args__ = (UniqueConstraint("user_id", "endpoint"),)
+
+
+class PushDelivery(Base):
+    __tablename__ = "push_deliveries"
+    notice_id = fk("notifications")
+    device_id = C(
+        Uuid(as_uuid=False),
+        ForeignKey("push_devices.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    attempts = number()
+    due = C(DateTime(timezone=True), default=now, nullable=False, index=True)
+    __table_args__ = (UniqueConstraint("notice_id", "device_id"),)

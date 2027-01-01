@@ -133,6 +133,10 @@ def test_marketplace(monkeypatch):
     id = api(c, "POST", "/requests", job, 201)["id"]
     url = "/bookings/" + id
     assert api(t, "GET", url)["address"] is None
+    assert api(t, "GET", url)["contact"] is None
+    for client in [c, t, rival]:
+        assert api(client, "GET", "/notifications/live")["latest"]["booking_id"] == id
+    assert not api(other, "GET", "/notifications/live")["unread"]
     api(other, "GET", url, code=403)
     api(other, "GET", "/files/" + issue, code=403)
     api(c, "POST", url + "/review", dict(rating=4, body="Great"), 409)
@@ -153,6 +157,9 @@ def test_marketplace(monkeypatch):
     api(t, "POST", url + "/progress/in_progress", code=403)
     api(other, "POST", qs[0], code=403)
     api(c, "POST", qs[0])
+    for client in [c, t]:
+        assert api(client, "GET", "/notifications/live")["latest"]["body"] == "Booking confirmed"
+        assert api(client, "GET", url)["contact"]["phone"] == "9999999999"
     api(c, "POST", qs[1], code=409)
     api(rival, "GET", url, code=403)
     api(rival, "GET", "/files/" + issue, code=403)
@@ -170,6 +177,9 @@ def test_marketplace(monkeypatch):
         warranty="90 days",
     )
     api(t, "POST", url + "/complete", result, 201)
+    for client in [c, t]:
+        assert api(client, "GET", url)["contact"] is None
+        assert any("Repair completed" in n["body"] for n in api(client, "GET", "/notifications"))
     api(t, "POST", url + "/complete", result, 409)
     api(c, "POST", url + "/confirm")
     assert api(c, "GET", passport)["repairs"][0]["repair"]["parts"][0]["quantity"] == 2

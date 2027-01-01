@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { HelpLinks, type Enquiry } from './alerts'
+import { Button } from '@/components/ui/button'
 import { useMutation } from '@tanstack/react-query'
 import Link from 'next/link'
 import {
@@ -37,7 +39,14 @@ export function Profile({ user: u }: { user: User }) {
               run={() => api('/auth/resend', 'POST')}
             />
           ) : (
-            <small>Email verification is unavailable until email delivery is configured.</small>
+            <small>
+              Email delivery is not configured.{' '}
+              {u.role === 'technician' ? (
+                <Link className="link" href="/desk/application">
+                  Check technician approval separately →
+                </Link>
+              ) : null}
+            </small>
           ))}
         <Form run={(f) => api('/me', 'PUT', Object.fromEntries(f))}>
           <Field label="Full name" name="name" defaultValue={u.name} />
@@ -73,13 +82,23 @@ export function Profile({ user: u }: { user: User }) {
 export function Application({ user: u }: { user: User }) {
   const p = u.profile
   const cats = useApi<Category[]>('/categories', false)
+  const [editing, setEditing] = useState(false)
   if (!cats.data) return <Loading error={cats.error} />
   return (
     <Card title="Verification">
       <div className="actions">
-        <Badge text={p.status} />
+        <Badge text={p.status === 'pending' && !p.photo_id ? 'not_submitted' : p.status} />
+        <Button type="button" size="sm" variant="outline" onClick={() => location.reload()}>
+          Refresh status
+        </Button>
         {p.reason && <p>{p.reason}</p>}
       </div>
+      {p.status === 'verified' && (
+        <Link href="/desk/jobs" className="link">
+          Approved · View my jobs →
+        </Link>
+      )}
+      <HelpLinks />
       {p.status === 'pending' && p.photo_id && (
         <p>
           Your application is awaiting administrator approval. Only approved technicians receive jobs.
@@ -99,79 +118,91 @@ export function Application({ user: u }: { user: User }) {
           </p>
         </>
       )}
-      {!['verified', 'suspended'].includes(p.status) && (
-        <Form
-          label="Submit for verification"
-          feedback="Submitted for administrator review."
-          run={async (f) => {
-            const docs = f.getAll('documents').filter((x): x is File => x instanceof File && !!x.size)
-            return api('/technicians/application', 'PUT', {
-              skills: val(f, 'skills'),
-              business: val(f, 'business'),
-              address: val(f, 'address'),
-              experience: Number(val(f, 'experience')),
-              pins: val(f, 'pins')
-                .split(/[,\s]+/)
-                .filter(Boolean),
-              categories: f.getAll('categories'),
-              photo_id: await fileId(f, 'photo', 'profile', p.photo_id),
-              documents: docs.length
-                ? await Promise.all(docs.map(async (d) => (await upload(d, 'document')).id))
-                : p.documents,
-            })
-          }}
-        >
-          <Field label="Residential or business address" name="address" defaultValue={p.address} />
-          <div className="two">
-            <Field
-              label="Business name (optional)"
-              name="business"
-              defaultValue={p.business}
-              required={false}
-            />
-            <Field
-              label="Years of experience"
-              name="experience"
-              type="number"
-              min={0}
-              max={80}
-              defaultValue={p.experience}
-            />
-          </div>
-          <Text name="skills" label="Skills and specialisations" value={p.skills} />
-          <Field
-            label="Service PIN codes, comma separated"
-            name="pins"
-            defaultValue={p.pins?.join(', ')}
-          />
-          <div className="two">
-            {cats.data.map((c) => (
-              <label key={c.id} className="row">
-                <input
-                  type="checkbox"
-                  name="categories"
-                  value={c.id}
-                  defaultChecked={p.categories.includes(c.id)}
-                />
-                {c.name}
-              </label>
-            ))}
-          </div>
-          <PhotoInput label="Profile photo" required={!p.photo_id} />
-          <Field
-            label="Identity documents · 1–5 photos or PDFs, up to 4 MB each"
-            type="file"
-            name="documents"
-            required={!p.documents.length}
-            multiple
-            accept="image/png,image/webp,image/jpeg,application/pdf"
-          />
-          <small>
-            New uploads replace your current document selection. Only administrators and you can access
-            these files.
-          </small>
-        </Form>
+      {p.status === 'pending' && p.photo_id && !editing && (
+        <>
+          <p role="status" className="success">
+            Submitted for administrator review.
+          </p>
+          <button type="button" className="link" onClick={() => setEditing(true)}>
+            Edit submitted details
+          </button>
+        </>
       )}
+      {!['verified', 'suspended'].includes(p.status) &&
+        (p.status !== 'pending' || !p.photo_id || editing) && (
+          <Form
+            label="Submit for verification"
+            feedback=""
+            run={async (f) => {
+              const docs = f.getAll('documents').filter((x): x is File => x instanceof File && !!x.size)
+              await api('/technicians/application', 'PUT', {
+                skills: val(f, 'skills'),
+                business: val(f, 'business'),
+                address: val(f, 'address'),
+                experience: Number(val(f, 'experience')),
+                pins: val(f, 'pins')
+                  .split(/[,\s]+/)
+                  .filter(Boolean),
+                categories: f.getAll('categories'),
+                photo_id: await fileId(f, 'photo', 'profile', p.photo_id),
+                documents: docs.length
+                  ? await Promise.all(docs.map(async (d) => (await upload(d, 'document')).id))
+                  : p.documents,
+              })
+              setEditing(false)
+            }}
+          >
+            <Field label="Residential or business address" name="address" defaultValue={p.address} />
+            <div className="two">
+              <Field
+                label="Business name (optional)"
+                name="business"
+                defaultValue={p.business}
+                required={false}
+              />
+              <Field
+                label="Years of experience"
+                name="experience"
+                type="number"
+                min={0}
+                max={80}
+                defaultValue={p.experience}
+              />
+            </div>
+            <Text name="skills" label="Skills and specialisations" value={p.skills} />
+            <Field
+              label="Service PIN codes, comma separated"
+              name="pins"
+              defaultValue={p.pins?.join(', ')}
+            />
+            <div className="two">
+              {cats.data.map((c) => (
+                <label key={c.id} className="row">
+                  <input
+                    type="checkbox"
+                    name="categories"
+                    value={c.id}
+                    defaultChecked={p.categories.includes(c.id)}
+                  />
+                  {c.name}
+                </label>
+              ))}
+            </div>
+            <PhotoInput label="Profile photo" required={!p.photo_id} />
+            <Field
+              label="Identity documents · 1–5 photos or PDFs, up to 4 MB each"
+              type="file"
+              name="documents"
+              required={!p.documents.length}
+              multiple
+              accept="image/png,image/webp,image/jpeg,application/pdf"
+            />
+            <small>
+              New uploads replace your current document selection. Only administrators and you can access
+              these files.
+            </small>
+          </Form>
+        )}
     </Card>
   )
 }
@@ -262,6 +293,28 @@ function Users() {
     '/admin/users?search=' + encodeURIComponent(search) + '&role=' + role + '&status=' + status
   return (
     <>
+      <Card title="Technician verification">
+        <p>
+          Review the identity document, photo, PIN codes and categories. Select Approve, enter a review
+          reason and confirm. The technician gets an alert immediately.
+        </p>
+        <div className="actions">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setRole('technician')
+              setStatus('pending')
+              setSearch('')
+            }}
+          >
+            Pending applications
+          </Button>
+          <Link href="/desk/contact" className="link">
+            Support inbox →
+          </Link>
+        </div>
+      </Card>
       <div className="part-row">
         <Field
           label="Find a user"
@@ -299,7 +352,13 @@ function Users() {
               <Badge text={u.active ? u.role : 'suspended'} />
             </div>
             <p>
-              {u.email} · {u.phone}
+              <a className="link" href={'mailto:' + u.email}>
+                {u.email}
+              </a>{' '}
+              ·{' '}
+              <a className="link" href={'tel:' + u.phone}>
+                {u.phone}
+              </a>
               <br />
               {u.profile.address}
             </p>
@@ -408,7 +467,7 @@ export function Management({ view }: { view: string }) {
   if (view === 'audit' || view === 'flags') return <Log path={path} />
   if (view === 'contact')
     return (
-      <Paged<Row & { email: string; body: string; name: string }>
+      <Paged<Enquiry>
         path={path}
         render={(c) => (
           <Card title={c.name}>
@@ -416,6 +475,23 @@ export function Management({ view }: { view: string }) {
               {c.email} · {date(c.created_at)}
             </small>
             <p>{c.body}</p>
+            {c.reply ? (
+              <div className="hint">
+                <strong>Reply sent</strong>
+                <p>{c.reply}</p>
+              </div>
+            ) : c.user_id ? (
+              <Form
+                label="Send reply"
+                run={(f) => api('/admin/contact/' + c.id + '/reply', 'POST', { body: val(f, 'body') })}
+              >
+                <Text label="Reply privately" />
+              </Form>
+            ) : (
+              <a className="link" href={'mailto:' + c.email}>
+                Reply by email →
+              </a>
+            )}
           </Card>
         )}
       />

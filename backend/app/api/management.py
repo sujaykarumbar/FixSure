@@ -24,6 +24,7 @@ from app.models import (
     User,
     now,
 )
+from app.services.events import changed
 from app.services.jobs import catch_up, mine
 from app.services.notifications import notify
 
@@ -77,9 +78,23 @@ def verify(id: s.ID, p: s.Verdict, db: DB, me: Admin):
     )
     change(t, p.model_dump())
     audit(db, me, "verification." + p.status, t, reason=p.reason)
-    notify(db, id, "Application update · " + p.status.replace("_", " "))
+    notify(
+        db,
+        id,
+        {
+            "verified": "You’re approved. You can now receive matching repair requests.",
+            "more_documents": "More documents are required. Check the verification instructions.",
+            "rejected": "Your verification was declined. Review the reason and update your application.",
+            "suspended": "Your verification was suspended. Contact support for details.",
+        }[p.status],
+        target="/desk/application",
+    )
     if p.status == "verified":
-        catch_up(db, id, me)
+        invited = catch_up(db, id, me)
+        notice = f"Technician approved. New job invitations sent · {invited}."
+    else:
+        notice = "Review saved · " + p.status.replace("_", " ") + "."
+    notify(db, me.id, notice, target="/desk/users", push=False)
     return data(t)
 
 
@@ -142,7 +157,7 @@ def notifications(
         for n in db.scalars(
             select(Notice)
             .filter_by(user_id=me.id)
-            .order_by(Notice.created_at.desc())
+            .order_by(Notice.created_at.desc(), Notice.id.desc())
             .offset(offset)
             .limit(limit)
         )
@@ -151,6 +166,7 @@ def notifications(
 
 @router.post("/notifications/read")
 def seen(db: DB, me: Me):
+    changed(db, me.id)
     db.execute(update(Notice).where(Notice.user_id == me.id).values(seen=True))
     return {"ok": True}
 

@@ -42,7 +42,11 @@ def assign(db, me, p, b=None):
     a = appliance(db, p.appliance_id, me)
     cat = get(db, Category, a.category_id)
     check(cat.active, "Service disabled", 409)
+    previous = set()
     if b:
+        previous = {
+            o.technician_id for o in many(db, Offer, booking_id=b.id) if o.status == "assigned"
+        }
         check(
             b.status in ("request_received", "technician_assigned"),
             "Jobs with a response cannot be edited",
@@ -84,6 +88,8 @@ def assign(db, me, p, b=None):
         422,
     )
     invites(db, b, r, me, ids)
+    for uid in previous.difference(ids):
+        notify(db, uid, "The request was updated. Your previous invitation is no longer active.")
     notify(
         db,
         me.id,
@@ -149,6 +155,7 @@ def match(id: s.ID, db: DB, me: Me):
     )
     invites(db, b, r, me, ids)
     rebalance(db, b, me)
+    notify(db, r.customer_id, f"Sent {len(ids)} additional technician invitation(s).", b)
     return {"count": len(ids)}
 
 
@@ -158,6 +165,7 @@ def reschedule(id: s.ID, p: s.Schedule, db: DB, me: Customer):
     check(b.status in OPEN + ("confirmed",), "Appointment is locked", 409)
     r.appointment = p.appointment
     state(db, b, me, b.status, "Appointment changed to " + p.appointment.isoformat())
+    notify(db, r.customer_id, "Your visit has been rescheduled.", b)
     if b.status == "request_received" and not one(db, Offer, booking_id=b.id):
         category_id = get(db, Appliance, r.appliance_id).category_id
         if get(db, Category, category_id).active:
@@ -200,7 +208,8 @@ def accept(id: s.ID, db: DB, me: Technician):
     offer(db, b, me, "assigned").status = "accepted"
     state(db, b, me, "accepted")
     rebalance(db, b, me)
-    notify(db, r.customer_id, me.name + " accepted your request", b)
+    notify(db, r.customer_id, me.name + " accepted your request. Awaiting a quotation.", b)
+    notify(db, me.id, "You accepted this request. Send a quotation to continue.", b)
     return {"ok": True}
 
 
@@ -212,7 +221,18 @@ def decline(id: s.ID, p: s.Reason, db: DB, me: Technician):
     o.reason = p.reason
     audit(db, me, "declined job", b, reason=p.reason)
     rebalance(db, b, me)
-    notify(db, r.customer_id, "A technician declined your request", b)
+    notify(
+        db,
+        r.customer_id,
+        "A technician declined your request."
+        + (
+            " No invitations remain open. Find more technicians."
+            if b.status == "request_received"
+            else ""
+        ),
+        b,
+    )
+    notify(db, me.id, "You declined the request.")
     return {"ok": True}
 
 
@@ -240,6 +260,7 @@ def quote(id: s.ID, p: s.Pricing, db: DB, me: Technician):
     state(db, b, me, "quotation_submitted")
     state(db, b, me, "awaiting_customer_approval")
     notify(db, r.customer_id, "New quotation from " + me.name, b)
+    notify(db, me.id, "Quotation sent. Waiting for customer approval.", b)
     return data(q)
 
 
@@ -258,6 +279,7 @@ def decide(id: s.ID, qid: s.ID, decision: Literal["approve", "reject"], db: DB, 
         o.status = "closed"
         rebalance(db, b, me)
         notify(db, q.technician_id, "Quotation declined", None)
+        notify(db, me.id, "You declined the quotation. The booking was not confirmed.", b)
     else:
         check(
             one(db, Tech, user_id=q.technician_id, status="verified")
@@ -307,6 +329,14 @@ def progress(id: s.ID, step: Literal["on_the_way", "in_progress"], db: DB, me: T
         409,
     )
     state(db, b, me, step)
+    notify(
+        db,
+        me.id,
+        "Travel update sent to the customer."
+        if step == "on_the_way"
+        else "Repair started. Customer notified.",
+        b,
+    )
     notify(
         db, r.customer_id, "Technician on the way" if step == "on_the_way" else "Repair started", b
     )
@@ -361,7 +391,8 @@ def complete(id: s.ID, p: s.Completion, db: DB, me: Technician):
     add(db, Payment, booking_id=id, amount=q.total)
     state(db, b, me, "completed")
     notify(db, r.customer_id, "Repair completed. Your passport and invoice are ready.", b)
-    notify(db, r.customer_id, "Review your technician when you are ready.", b)
+    notify(db, r.customer_id, "Review your technician when you are ready.", b, push=False)
+    notify(db, b.technician_id, "Repair completed. Waiting for customer confirmation.", b)
     return data(rep)
 
 
@@ -372,6 +403,7 @@ def confirm(id: s.ID, db: DB, me: Customer):
     b.customer_confirmed = now()
     audit(db, me, "repair confirmed", b)
     notify(db, b.technician_id, "Customer confirmed your work", b)
+    notify(db, me.id, "You confirmed the completed repair.", b)
     return summary(db, b, me)
 
 

@@ -96,6 +96,7 @@ export type Payment = Row & {
   refunds: { reference: string; amount: number; status: string }[]
 }
 export type Job = Row & {
+  contact?: { name: string; phone: string } | null
   appointment: string
   urgency: string
   problem: string
@@ -118,6 +119,7 @@ export type Job = Row & {
   payment?: Payment
 }
 export type Notice = Row & {
+  target?: string
   body: string
   seen: boolean
   booking_id: string

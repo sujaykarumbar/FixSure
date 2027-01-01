@@ -9,13 +9,24 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 
 from app.core.db import DB, add, audit, change, check, data, one
 from app.core.settings import cfg
-from app.models import Area, Challenge, Document, Profile, SessionToken, Specialty, Tech, User, now
+from app.models import (
+    Area,
+    Challenge,
+    Document,
+    Profile,
+    PushDevice,
+    SessionToken,
+    Specialty,
+    Tech,
+    User,
+    now,
+)
 from app.schemas import Email, FirstAdmin, Login, ProfileInput, Register, Reset, Token
-from app.services.notifications import mail
+from app.services.notifications import admins, mail, notify
 
 router = APIRouter()
 hasher = PasswordHasher()
@@ -89,6 +100,7 @@ def current(db: DB, credentials: Annotated[HTTPAuthorizationCredentials, Depends
     check(s and s.user_id == t["sub"] and not s.revoked and s.expires > now(), "Session ended", 401)
     user = db.get(User, s.user_id)
     check(user.active, "Account suspended")
+    db.info["session_id"] = s.id
     return user
 
 
@@ -165,6 +177,14 @@ def first_admin(p: FirstAdmin, db: DB, response: Response, request: Request):
         password_hash=hasher.hash(p.password),
     )
     audit(db, u, "administrator setup", u)
+    if db.scalar(
+        select(Tech.id).where(Tech.status == "pending", Tech.photo_id.is_not(None)).limit(1)
+    ):
+        notify(db, u.id, "Technician applications are awaiting your review.", target="/desk/users")
+    from app.models import Contact
+
+    if db.scalar(select(Contact.id).where(Contact.reply.is_(None)).limit(1)):
+        notify(db, u.id, "There are unanswered support requests.", target="/desk/contact")
     return issue(db, u, response, scope=session_scope(request, creating=True))
 
 
@@ -222,6 +242,7 @@ def logout(request: Request, response: Response, db: DB):
     s = cookie(db, request)
     if s:
         s.revoked = True
+        db.execute(delete(PushDevice).where(PushDevice.session_id == s.id))
     response.delete_cookie(
         cookie_name(session_scope(request)),
         path="/api/auth",
@@ -286,6 +307,17 @@ def edit(p: ProfileInput, me: Me, db: DB):
         check(tech.status != "suspended")
         tech.status = "pending"
         tech.reason = "Contact information changed"
+        admins(
+            db,
+            "A technician updated their contact details. Please review the application.",
+            "/desk/users",
+        )
+        notify(
+            db,
+            me.id,
+            "Your contact details changed. Administrator review is required.",
+            target="/desk/application",
+        )
     change(me, dict(name=p.name, phone=p.phone))
     if me.role == "customer":
         change(one(db, Profile, user_id=me.id), dict(address=p.address, pin=p.pin))

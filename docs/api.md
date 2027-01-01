@@ -40,3 +40,11 @@ List endpoints with pagination accept limit and offset. Filter bookings by statu
 The server computes 62500 paise. Completion must reference every approved item by its item_id and supply brand and identifier where available. No quotation total or payment-success boolean is accepted from the client.
 
 The web client requests a separate session with the X-FixSure-Session header set to new at signup, login or owner setup. It stores the returned session_scope selector in sessionStorage and sends it in that header on refresh and logout. The selector cannot authenticate by itself. The rotating secret stays in the corresponding HttpOnly cookie. Clients that omit this header keep the original single-session API.
+
+## Alerts and support
+
+A signed-in client calls GET /api/notifications/live, then repeats with the returned cursor in the after parameter. The service waits for that account's next committed update or a 15 second heartbeat. Each response includes latest, unread and cursor. The full history remains in GET /api/notifications. POST /api/notifications/read marks the inbox read.
+
+GET /api/notifications/device returns the current session's subscription status and the VAPID public key. PUT registers an opt-in browser endpoint, public_key and auth_secret. DELETE disables it for this session. Refresh credentials remain in HttpOnly cookies. The notification worker suppresses deliveries for revoked sessions and removes stale subscriptions.
+
+Use GET and POST /api/support for a private support history and new questions. Admins use GET /api/admin/list/contact and POST /api/admin/contact/{id}/reply. Both message bodies use the body field. Anonymous contact requests are kept separate from signed-in tickets.

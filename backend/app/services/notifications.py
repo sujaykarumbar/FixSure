@@ -7,7 +7,8 @@ from sqlalchemy import or_, select
 
 from app.core.db import Factory, add
 from app.core.settings import cfg
-from app.models import Notice, User
+from app.models import Notice, PushDelivery, PushDevice, SessionToken, User, now
+from app.services.events import changed
 
 
 def mail(address, subject, body):
@@ -48,19 +49,39 @@ def mobile(phone, body):
         return "failed"
 
 
-def notify(db, user_id, body, booking=None):
+def admins(db, body, target):
+    for uid in db.scalars(select(User.id).filter_by(role="admin", active=True)):
+        notify(db, uid, body, target=target)
+
+
+def notify(db, user_id, body, booking=None, *, target=None, push=True):
     if user_id:
-        add(
+        notice = add(
             db,
             Notice,
             user_id=user_id,
             body=body,
+            target=target,
             booking_id=booking.id if booking else None,
             email_state="queued" if cfg.smtp_host and cfg.smtp_from else "unconfigured",
             mobile_state="queued"
             if cfg.twilio_sid and cfg.twilio_token and cfg.twilio_from
             else "unconfigured",
         )
+
+        changed(db, user_id)
+        if cfg.vapid_private_key and push:
+            devices = (
+                select(PushDevice.id)
+                .join(SessionToken, SessionToken.id == PushDevice.session_id)
+                .where(
+                    PushDevice.user_id == user_id,
+                    ~SessionToken.revoked,
+                    SessionToken.expires > now(),
+                )
+            )
+            for device in db.scalars(devices):
+                add(db, PushDelivery, notice_id=notice.id, device_id=device)
 
 
 def deliver():
