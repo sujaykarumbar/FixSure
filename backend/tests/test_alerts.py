@@ -167,3 +167,46 @@ def test_status_recovery_preserves_approval_and_is_idempotent():
         db.scalar(select(Request)).appointment = now() - timedelta(hours=2)
         assert reconcile(db)["requires_reschedule"] == 1
     assert api(c, "GET", "/notifications/live")["latest"]["body"] == EXPIRED
+
+
+def test_read_only_delivery_check(capsys):
+    import hashlib
+    from datetime import timedelta
+
+    from test_product import technician
+
+    from app.check_delivery import run
+    from app.models import now
+
+    customer = account("Customer")
+    cat = api(customer, "GET", "/categories")[0]["id"]
+    technician("Worker", account("admin"), cat)
+    appliance = api(
+        customer, "POST", "/appliances", dict(category_id=cat, brand="Cool", model="XY"), 201
+    )
+    api(
+        customer,
+        "POST",
+        "/requests",
+        dict(
+            appliance_id=appliance["id"],
+            problem="Does not run",
+            address="Market Street",
+            pin="560001",
+            appointment=(now() + timedelta(days=1)).isoformat(),
+        ),
+        201,
+    )
+
+    salt = secrets.token_hex(24)
+    pair = ":".join(
+        hashlib.sha256((salt + name + "@example.com").encode()).hexdigest()
+        for name in ("customer", "worker")
+    )
+    run(f"{int(time.time()) - 60}:{salt}:{pair}")
+    assert "FixSure delivery check" not in capsys.readouterr().out
+    run(f"{int(time.time()) + 120}:{salt}:{pair}")
+    result = capsys.readouterr().out
+    assert "example.com" not in result and salt not in result and pair not in result
+    assert "'status': 'verified'" in result and "'invitations': 1" in result
+    assert "'customer_alerts': 1" in result and "'submitted': True" in result
