@@ -1,0 +1,39 @@
+# API guide
+
+Open /docs on the API server and use /openapi.json or the bundled openapi.json for operation names, inputs, enums and parameters. The frontend proxies only /api. The backend URL defaults to http://127.0.0.1:8000.
+
+Access tokens are sent in the Authorization header using the Bearer scheme. Registration and login return an access_token and set the refresh cookie. Keep the cookie in the same browser context and POST /api/auth/refresh to rotate it. Password and verification links carry their token in the fragment. The frontend sends it in a POST body.
+
+| Area | Routes relative to /api |
+| --- | --- |
+| Public | GET /health, GET /categories, POST /contact |
+| Accounts | POST /auth/register, /login, /logout, /forgot, /reset, /verify, /resend, /refresh under /auth. GET and PUT /me |
+| Catalogue | GET /technicians?pin=&category=, PUT /technicians/application |
+| Appliances | GET and POST /appliances, PUT and DELETE /appliances/{id}, GET /appliances/{id}/passport |
+| Uploads | POST /files/{purpose} with multipart field file. GET /files/{id} |
+| Requests | POST /requests. GET, PUT and DELETE /requests/{bookingId}. Use the returned booking id throughout |
+| Work | GET /bookings, GET /bookings/{id}. Append /match, /accept, /decline, /reschedule, /cancel or /messages to POST an action |
+| Approval | POST /bookings/{id}/quotes. POST /bookings/{id}/quotes/{quoteId}/approve or /reject |
+| Completion | POST /bookings/{id}/progress/on_the_way, /progress/in_progress, /complete and /confirm under the same booking |
+| Records | GET /bookings/{id}/pdf/report or /pdf/invoice. POST /review, /report-review and /complaints under that booking |
+| Finance | GET /payments. POST /bookings/{id}/checkout or /sync-payment. POST /admin/payouts/{paymentId} to record a completed transfer |
+| Activity | GET /dashboard and /notifications. POST /notifications/read |
+| Administration | GET /admin/users, PUT /admin/users/{id}, PUT /admin/verify/{userId}, GET /admin/list/{section}, GET /admin/activity/{userId}, POST or PUT categories, resolve complaints and moderate reviews |
+| Assistance | POST /ai/ask for classify, draft, summary or support. POST /ai/transcribe for WebM audio. POST /ai/activity/{userId} for an administrator review of aggregate counts |
+
+List endpoints with pagination accept limit and offset. Filter bookings by status and users by role, status or search. Use ISO 8601 with a time zone for appointment, YYYY-MM-DD for warranty dates, and integer paise for all monetary JSON fields. Browser forms accept rupees. Mutations return 200 or 201. Expected errors use a detail field. Handle 401 by refreshing once, 403 for forbidden actions, 409 for stale state, 413/415 for rejected uploads, 422 for invalid fields, 429 for rate limits, and 502/503 for provider or configuration errors.
+
+## Example quotation body
+
+```json
+{
+  "inspection": 15000,
+  "labour": 35000,
+  "additional": 0,
+  "explanation": "",
+  "minutes": 60,
+  "items": [{ "name": "Inlet filter", "quantity": 1, "price": 12500 }]
+}
+```
+
+The server computes 62500 paise. Completion must reference every approved item by its item_id and supply brand and identifier where available. No quotation total or payment-success boolean is accepted from the client.
