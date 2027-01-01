@@ -31,7 +31,7 @@ from app.models import (
     now,
 )
 from app.services.jobs import OPEN, access, detail, invites, mine, rebalance, state, summary
-from app.services.notifications import notify
+from app.services.notifications import WAITING, notify
 from app.services.storage import owned
 
 router = APIRouter()
@@ -90,17 +90,7 @@ def assign(db, me, p, b=None):
     invites(db, b, r, me, ids)
     for uid in previous.difference(ids):
         notify(db, uid, "The request was updated. Your previous invitation is no longer active.")
-    notify(
-        db,
-        me.id,
-        "Request received. "
-        + (
-            "Technicians invited."
-            if ids
-            else "Waiting for an approved technician in your PIN code and appliance category. We’ll invite one automatically before your visit."
-        ),
-        b,
-    )
+    notify(db, me.id, "Request received. Technicians invited." if ids else WAITING, b)
     return summary(db, b, me)
 
 

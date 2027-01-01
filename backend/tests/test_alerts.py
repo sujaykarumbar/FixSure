@@ -108,3 +108,62 @@ def test_device_queue_privacy_and_stale_subscription(monkeypatch):
     api(customer, "POST", "/auth/logout")
     with Factory.begin() as db:
         assert not db.scalar(select(PushDevice))
+
+
+def test_status_recovery_preserves_approval_and_is_idempotent():
+    from datetime import timedelta
+
+    from sqlalchemy import delete
+    from test_product import photo
+
+    from app.models import Notice, Request, now
+    from app.reconcile import EXPIRED, PENDING, reconcile
+    from app.services.notifications import WAITING
+
+    c, t, other = account("Customer"), account("Worker", "technician"), account("Someone")
+    cat = api(c, "GET", "/categories")[0]["id"]
+    api(
+        t,
+        "PUT",
+        "/technicians/application",
+        dict(
+            skills="Cooling",
+            address="First road",
+            pins=["560001"],
+            experience=2,
+            categories=[cat],
+            documents=[photo(t, "document")],
+            photo_id=photo(t, "profile"),
+        ),
+    )
+    appliance = api(c, "POST", "/appliances", dict(category_id=cat, brand="Cool", model="XY"), 201)
+    job = api(
+        c,
+        "POST",
+        "/requests",
+        dict(
+            appliance_id=appliance["id"],
+            problem="Does not run",
+            address="Market Street",
+            pin="560001",
+            appointment=(now() + timedelta(days=1)).isoformat(),
+        ),
+        201,
+    )
+    with Factory.begin() as db:
+        db.execute(delete(Notice))
+        report = reconcile(db)
+        assert report["pending_matches"] == 1
+        assert report["booking_inbox_added"] == report["pending_inbox_added"] == 1
+    with Factory.begin() as db:
+        report = reconcile(db)
+        assert report["booking_inbox_added"] == report["pending_inbox_added"] == 0
+    assert api(t, "GET", "/notifications/live")["latest"]["body"] == PENDING
+    assert api(t, "GET", "/notifications/live")["latest"]["booking_id"] is None
+    assert api(c, "GET", "/notifications/live")["latest"]["body"] == WAITING
+    api(t, "GET", "/bookings/" + job["id"], code=403)
+    assert api(other, "GET", "/notifications") == []
+    with Factory.begin() as db:
+        db.scalar(select(Request)).appointment = now() - timedelta(hours=2)
+        assert reconcile(db)["requires_reschedule"] == 1
+    assert api(c, "GET", "/notifications/live")["latest"]["body"] == EXPIRED

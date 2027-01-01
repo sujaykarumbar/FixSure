@@ -10,6 +10,8 @@ from app.core.settings import cfg
 from app.models import Notice, PushDelivery, PushDevice, SessionToken, User, now
 from app.services.events import changed
 
+WAITING = "Your booking is saved but not confirmed. We’ll notify you when a verified technician is invited."
+
 
 def mail(address, subject, body):
     if not (cfg.smtp_host and cfg.smtp_from):

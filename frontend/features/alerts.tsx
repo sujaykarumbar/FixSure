@@ -54,7 +54,7 @@ export function LiveBell({ user }: { user: User }) {
         previous = state.cursor
         sessionStorage.setItem(key, previous)
         if (old !== previous) {
-          if (old && state.latest && !state.latest.seen && !old.startsWith(state.latest.id)) {
+          if (state.latest && !state.latest.seen && !old.startsWith(state.latest.id)) {
             show(state.latest)
           }
           if (!state.unread) show(null)
