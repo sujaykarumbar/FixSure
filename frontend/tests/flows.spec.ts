@@ -19,6 +19,68 @@ async function register(p: Page, name: string, tech = false) {
     p.getByRole('heading', { name: tech ? 'Verification' : 'Overview', exact: true }).first(),
   ).toBeVisible()
 }
+test('Two accounts in one browser, booking before approval, service invitation and acceptance', async ({
+  context,
+}) => {
+  const setupCode = process.env.E2E_FIRST_ADMIN_TOKEN
+  test.skip(
+    !setupCode || !adminEmail || !adminPassword,
+    'Requires an isolated database without an administrator',
+  )
+  const [c, t, a] = await Promise.all([context.newPage(), context.newPage(), context.newPage()])
+  const pin = String(100000 + (Date.now() % 899999))
+  const tech = 'Worker' + run
+  await register(c, 'Resident')
+  await register(t, tech, true)
+  await t.getByLabel('Residential or business address').fill('Workshop Lane')
+  await t.getByLabel('Service PIN codes').fill(pin)
+  await t.getByLabel('Skills and specialisations').fill('Cooling systems')
+  await t.getByLabel('Air conditioner').check()
+  await t.getByLabel('Profile photo').setInputFiles(img)
+  await t.getByLabel('Identity documents').setInputFiles(img)
+  await button(t, 'Submit for verification').click()
+  await expect(t.getByText('Submitted for administrator review.')).toBeVisible()
+  await t.getByRole('link', { name: 'My jobs' }).click()
+  await expect(t.getByText(/awaiting administrator approval/)).toBeVisible()
+  await c.reload()
+  await c.getByRole('link', { name: 'Book a repair' }).last().click()
+  await c.getByLabel('Appliance category').selectOption({ label: 'Air conditioner' })
+  await c.getByLabel('Brand').fill('CoolCo')
+  await c.getByLabel('Model', { exact: true }).fill('AC-40')
+  await button(c, 'Save appliance').click()
+  await c.getByLabel('What’s wrong?').fill('Outdoor unit stopped')
+  await c.getByLabel('Service address').fill('Market street')
+  await c.getByLabel('PIN code', { exact: true }).fill(pin)
+  await c.locator('input[type=datetime-local]').fill('2035-08-12T12:00')
+  await c.getByRole('checkbox', { name: /reviewed/ }).check()
+  await button(c, 'Submit service request').click()
+  await expect(c.getByText(/No invitation has been sent/)).toBeVisible()
+  await a.goto('/setup')
+  await a.getByLabel('Setup code').fill(setupCode!)
+  await a.getByLabel('Administrator email').fill(adminEmail!)
+  await a.getByLabel('Password', { exact: true }).fill(adminPassword!)
+  await a.getByLabel('Confirm password').fill(adminPassword!)
+  await button(a, 'Create administrator').click()
+  await a.getByLabel('Find a user').fill(tech)
+  await a
+    .locator('.card')
+    .filter({ hasText: tech })
+    .getByRole('button', { name: 'Approve', exact: true })
+    .click()
+  await a.getByLabel('Reason or resolution').fill('Test documents reviewed')
+  await button(a, 'Confirm').click()
+  await expect(a.locator('.badge.verified').first()).toBeVisible()
+  await t.bringToFront()
+  await expect(t.getByText('CoolCo · Air conditioner')).toBeVisible({ timeout: 22000 })
+  await t.getByText('CoolCo · Air conditioner').click()
+  await button(t, 'Accept job').click()
+  await c.bringToFront()
+  await expect(c.locator('.badge.accepted')).toBeVisible({ timeout: 22000 })
+  await button(t, 'Log out').click()
+  await expect(t).toHaveURL(/login/)
+  await c.reload()
+  await expect(c.locator('.badge.accepted')).toBeVisible()
+})
 test('Phone layout, service catalogue, login and customer booking', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

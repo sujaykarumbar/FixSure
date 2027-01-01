@@ -27,6 +27,8 @@ services:
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
+      - key: FIRST_ADMIN_TOKEN
+        generateValue: true
       - key: FRONTEND_URL
         value: https://fixsure-psi.vercel.app
       - key: ENVIRONMENT

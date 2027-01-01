@@ -294,7 +294,7 @@ export function Paged<T extends { id: string }>({
   const q = useApi<T[]>(
     path + (path.includes('?') ? '&' : '?') + 'limit=20&offset=' + page * 20,
     true,
-    30000,
+    path.startsWith('/bookings') || path.startsWith('/notifications') ? 6000 : 30000,
   )
   if (!q.data) return <Loading error={q.error} />
   return (

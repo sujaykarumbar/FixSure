@@ -24,7 +24,7 @@ from app.models import (
     User,
     now,
 )
-from app.services.jobs import mine
+from app.services.jobs import catch_up, mine
 from app.services.notifications import notify
 
 router = APIRouter()
@@ -61,6 +61,8 @@ def suspend(id: s.ID, p: s.Account, me: Admin, db: DB):
     if not p.active:
         revoke(db, u.id)
     audit(db, me, "account reactivated" if u.active else "account suspended", u, reason=p.reason)
+    if p.active and u.role == "technician":
+        catch_up(db, id, me)
     return profile(db, u)
 
 
@@ -76,6 +78,8 @@ def verify(id: s.ID, p: s.Verdict, db: DB, me: Admin):
     change(t, p.model_dump())
     audit(db, me, "verification." + p.status, t, reason=p.reason)
     notify(db, id, "Application update · " + p.status.replace("_", " "))
+    if p.status == "verified":
+        catch_up(db, id, me)
     return data(t)
 
 

@@ -35,6 +35,11 @@ class Login(Email):
     password: str = Field(max_length=128)
 
 
+class FirstAdmin(Email):
+    token: str = Field(max_length=256)
+    password: str = Field(min_length=14, max_length=128)
+
+
 class Register(Email):
     name: Name
     phone: Phone

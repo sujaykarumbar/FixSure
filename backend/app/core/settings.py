@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
     database_url: str
     jwt_secret: str = Field(min_length=32)
+    first_admin_token: str = ""
     environment: str = "development"
     frontend_url: str = "http://localhost:3000"
     file_root: str = "private"

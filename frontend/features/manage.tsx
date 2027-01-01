@@ -80,11 +80,22 @@ export function Application({ user: u }: { user: User }) {
         <Badge text={p.status} />
         {p.reason && <p>{p.reason}</p>}
       </div>
+      {p.status === 'pending' && p.photo_id && (
+        <p>
+          Your application is awaiting administrator approval. Only approved technicians receive jobs.
+          Check the PIN codes and categories below against the customer’s request.
+        </p>
+      )}
       {p.photo_id && (
         <>
           <FileView id={p.photo_id} label={u.name} />
           <p>
             {p.skills} · {p.pins.join(', ')}
+            <br />
+            {cats.data
+              .filter((c) => p.categories.includes(c.id))
+              .map((c) => c.name)
+              .join(', ')}
           </p>
         </>
       )}
@@ -99,7 +110,9 @@ export function Application({ user: u }: { user: User }) {
               business: val(f, 'business'),
               address: val(f, 'address'),
               experience: Number(val(f, 'experience')),
-              pins: val(f, 'pins').split(/[,\s]+/),
+              pins: val(f, 'pins')
+                .split(/[,\s]+/)
+                .filter(Boolean),
               categories: f.getAll('categories'),
               photo_id: await fileId(f, 'photo', 'profile', p.photo_id),
               documents: docs.length

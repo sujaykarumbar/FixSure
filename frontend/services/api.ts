@@ -3,11 +3,23 @@ let waiting: Promise<void> | undefined
 export function setToken(value: string) {
   token = value
 }
+// Keep account selection tab-local. The refresh secret stays in an HttpOnly cookie.
+const scopeKey = 'fixsure-session'
+export function selectSession(scope?: string) {
+  if (scope) sessionStorage.setItem(scopeKey, scope)
+  else sessionStorage.removeItem(scopeKey)
+  sessionStorage.removeItem('draft')
+}
+function sessionHeader(): Record<string, string> {
+  const scope = sessionStorage.getItem(scopeKey)
+  return scope ? { 'X-FixSure-Session': scope } : {}
+}
 async function refresh() {
   if (!waiting)
     waiting = (async () => {
-      const res = await fetch('/api/auth/refresh', { method: 'POST' })
-      if (!res.ok) throw new Error('Sign in to continue')
+      const res = await fetch('/api/auth/refresh', { method: 'POST', headers: sessionHeader() })
+      if (res.status === 401) throw new Error('Sign in to continue')
+      if (!res.ok) throw new Error('Could not reach the service. Please retry in a moment.')
       token = (await res.json()).access_token
     })().finally(() => {
       waiting = undefined
@@ -27,6 +39,11 @@ export async function api<T = unknown>(
       cache: 'no-store',
       headers: {
         ...(payload && !(payload instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+        ...(['/auth/register', '/auth/login', '/auth/first-admin'].includes(path)
+          ? { 'X-FixSure-Session': 'new' }
+          : path === '/auth/logout'
+            ? sessionHeader()
+            : {}),
         ...(auth && token ? { Authorization: 'Bearer ' + token } : {}),
       },
       body: payload instanceof FormData ? payload : JSON.stringify(payload),

@@ -2,7 +2,10 @@ from sqlalchemy import select
 
 from app.core.db import add, audit, check, data, get, many, one
 from app.models import (
+    Appliance,
+    Area,
     Booking,
+    Category,
     Complaint,
     History,
     Invoice,
@@ -17,9 +20,11 @@ from app.models import (
     Repair,
     Request,
     Review,
+    Specialty,
     Tech,
     User,
     Warranty,
+    now,
 )
 from app.services.notifications import notify
 
@@ -62,6 +67,63 @@ def invites(db, b, r, me, ids):
         notify(db, id, "New service request in " + r.pin, b)
     if ids:
         state(db, b, me, "technician_assigned")
+
+
+def waiting_jobs():
+    # An empty invitation history means the customer has never picked or rejected
+    # a professional. Do not reopen an old invitation or widen a private selection.
+    return (
+        select(Booking, Request)
+        .join(Request, Request.id == Booking.request_id)
+        .join(Appliance, Appliance.id == Request.appliance_id)
+        .join(Category, Category.id == Appliance.category_id)
+        .join(User, User.id == Request.customer_id)
+        .where(
+            Booking.status == "request_received",
+            Booking.technician_id.is_(None),
+            Request.appointment > now(),
+            Category.active,
+            User.active,
+            ~select(Offer.id).where(Offer.booking_id == Booking.id).exists(),
+        )
+    )
+
+
+def matching_jobs(tech_id):
+    return (
+        waiting_jobs()
+        .join(Area, (Area.user_id == tech_id) & (Area.pin == Request.pin))
+        .join(
+            Specialty,
+            (Specialty.user_id == tech_id) & (Specialty.category_id == Appliance.category_id),
+        )
+    )
+
+
+def catch_up(db, tech_id, actor=None):
+    if not one(db, Tech, user_id=tech_id, status="verified") or not get(db, User, tech_id).active:
+        return 0
+    db.execute(
+        select(Category.id)
+        .join(Specialty, Specialty.category_id == Category.id)
+        .where(Specialty.user_id == tech_id)
+        .order_by(Category.id)
+        .with_for_update(of=Category)
+    ).all()
+    jobs = matching_jobs(tech_id).order_by(Booking.id).with_for_update(of=Booking)
+    count = 0
+    for b, request in db.execute(jobs):
+        if one(db, Offer, booking_id=b.id):
+            continue
+        invites(db, b, request, actor, [tech_id])
+        notify(
+            db,
+            request.customer_id,
+            "A verified technician now covers your request. Invitation sent.",
+            b,
+        )
+        count += 1
+    return count
 
 
 def rebalance(db, b, me):

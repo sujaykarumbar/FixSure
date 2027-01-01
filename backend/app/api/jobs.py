@@ -38,6 +38,7 @@ router = APIRouter()
 
 
 def assign(db, me, p, b=None):
+    editing = b is not None
     a = appliance(db, p.appliance_id, me)
     cat = get(db, Category, a.category_id)
     check(cat.active, "Service disabled", 409)
@@ -68,6 +69,11 @@ def assign(db, me, p, b=None):
     for id in set(p.media):
         owned(db, me, id, "request")
         add(db, Media, request_id=r.id, file_id=id)
+    if not editing and not p.technicians:
+        # Order discovery and approval if a new request arrives during review.
+        db.scalar(
+            select(Category.id).where(Category.id == a.category_id).with_for_update(read=True)
+        )
     q = candidates(a.category_id, p.pin)
     if p.technicians:
         q = q.where(Tech.user_id.in_(p.technicians))
@@ -82,7 +88,11 @@ def assign(db, me, p, b=None):
         db,
         me.id,
         "Request received. "
-        + ("Technicians invited." if ids else "No local match yet. You can retry matching later."),
+        + (
+            "Technicians invited."
+            if ids
+            else "Waiting for an approved technician in your PIN code and appliance category. We’ll invite one automatically before your visit."
+        ),
         b,
     )
     return summary(db, b, me)
@@ -132,7 +142,11 @@ def match(id: s.ID, db: DB, me: Me):
         Tech.user_id.not_in(old)
     )
     ids = [t.user_id for t in db.scalars(q.limit(10))]
-    check(ids, "No additional technicians cover this request yet", 409)
+    check(
+        ids,
+        "No new verified technicians cover this PIN and appliance category. Check your PIN or reschedule a past visit.",
+        409,
+    )
     invites(db, b, r, me, ids)
     rebalance(db, b, me)
     return {"count": len(ids)}
@@ -144,6 +158,12 @@ def reschedule(id: s.ID, p: s.Schedule, db: DB, me: Customer):
     check(b.status in OPEN + ("confirmed",), "Appointment is locked", 409)
     r.appointment = p.appointment
     state(db, b, me, b.status, "Appointment changed to " + p.appointment.isoformat())
+    if b.status == "request_received" and not one(db, Offer, booking_id=b.id):
+        category_id = get(db, Appliance, r.appliance_id).category_id
+        if get(db, Category, category_id).active:
+            ids = [t.user_id for t in db.scalars(candidates(category_id, r.pin).limit(10))]
+            invites(db, b, r, me, ids)
+            return summary(db, b, me)
     for o in many(db, Offer, booking_id=id):
         if o.status not in ("declined", "closed"):
             notify(db, o.technician_id, "Appointment rescheduled", b)

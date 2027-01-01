@@ -36,7 +36,7 @@ import {
 import { Brand } from '@/components/brand'
 import { Button } from '@/components/ui/button'
 import { Card, Empty, Loading, Act, Paged, JobLink } from '@/components/workspace'
-import { api, setToken } from '@/services/api'
+import { api, setToken, selectSession } from '@/services/api'
 import { useApi } from '@/hooks/useApi'
 import { money, date, words } from '@/lib/utils'
 import type { Dashboard, Job, User, Notice } from '@/types'
@@ -79,9 +79,9 @@ const sections = {
   ],
 }
 function Overview({ user: u }: { user: User }) {
-  const q = useApi<Dashboard>('/dashboard', true, 20000)
-  const jobs = useApi<Job[]>('/bookings?limit=100')
-  const notes = useApi<Notice[]>('/notifications?limit=3')
+  const q = useApi<Dashboard>('/dashboard', true, 10000)
+  const jobs = useApi<Job[]>('/bookings?limit=100', true, 8000)
+  const notes = useApi<Notice[]>('/notifications?limit=3', true, 10000)
   const d = q.data,
     admin = u.role === 'admin',
     tech = u.role === 'technician'
@@ -307,7 +307,7 @@ function Content({ me, view, id }: { me: User; view: string; id?: string }) {
   }
 }
 export function Desk({ view, id }: { view: string; id?: string }) {
-  const account = useApi<User>('/me')
+  const account = useApi<User>('/me', true, 15000)
   const [open, toggle] = useState(false)
   const me = account.data
   if (!me)
@@ -356,7 +356,7 @@ export function Desk({ view, id }: { view: string; id?: string }) {
           <button
             onClick={async () => {
               await api('/auth/logout', 'POST', undefined, false)
-              sessionStorage.removeItem('draft')
+              selectSession()
               setToken('')
               location.replace('/login')
             }}
@@ -380,6 +380,35 @@ export function Desk({ view, id }: { view: string; id?: string }) {
               <Bell size={20} />
             </Link>
           </div>
+          {me.role === 'technician' && ['overview', 'jobs'].includes(view) && !id && (
+            <Card
+              title={
+                me.profile.status === 'verified' ? 'Your service area' : 'Before you can receive jobs'
+              }
+            >
+              {me.profile.status === 'verified' ? (
+                <p>
+                  New requests appear automatically for your approved appliance categories in PIN codes{' '}
+                  {me.profile.pins.join(', ')}.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    {me.profile.status === 'pending' && !me.profile.photo_id
+                      ? 'Submit your service PIN codes, appliance categories and documents for administrator review.'
+                      : me.profile.status === 'pending'
+                        ? 'Your application is awaiting administrator approval. Matching upcoming requests will appear in My jobs after approval.'
+                        : 'Current verification status · ' +
+                          words(me.profile.status) +
+                          '. Check your verification details for next steps.'}
+                  </p>
+                  <Link href="/desk/application" className="link">
+                    View verification details →
+                  </Link>
+                </>
+              )}
+            </Card>
+          )}
           {routes.includes(view) ? (
             <Content me={me} view={view} id={id} />
           ) : (

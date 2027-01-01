@@ -21,6 +21,45 @@
         }
       }
     },
+    "/api/auth/first-admin": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "First Admin",
+        "operationId": "first_admin_api_auth_first_admin_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -3488,6 +3527,35 @@
           "body"
         ],
         "title": "Feedback"
+      },
+      "FirstAdmin": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "email",
+            "title": "Email"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Token"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 14,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "token",
+          "password"
+        ],
+        "title": "FirstAdmin"
       },
       "HTTPValidationError": {
         "properties": {

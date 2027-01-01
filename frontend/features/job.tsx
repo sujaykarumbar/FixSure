@@ -354,7 +354,7 @@ export function Payments({ me }: { me: User }) {
 }
 export function JobView({ id, me }: { id: string; me: User }) {
   const path = '/bookings/' + id
-  const { data: j, error } = useApi<Job>(path, true, 15000)
+  const { data: j, error, dataUpdatedAt } = useApi<Job>(path, true, 6000)
   const [editing, setEditing] = useState(false)
   if (!j) return <Loading error={error} />
   const customer = me.role === 'customer',
@@ -378,6 +378,23 @@ export function JobView({ id, me }: { id: string; me: User }) {
           <br />
           {j.address} {j.pin}
         </p>
+        {!tech && j.status === 'request_received' && j.offers.length === 0 && (
+          <p role="status">
+            {new Date(j.appointment).getTime() <= dataUpdatedAt
+              ? 'This visit time has passed. Reschedule to invite available technicians.'
+              : 'Waiting for a verified ' +
+                j.device.category.toLowerCase() +
+                ' technician in PIN ' +
+                j.pin +
+                '. No invitation has been sent yet. Matching will run automatically when a technician is approved.'}
+          </p>
+        )}
+        {!tech && j.status === 'technician_assigned' && (
+          <p>
+            Invitations sent · {j.offers.filter((o) => o.status === 'assigned').length}. Waiting for a
+            response.
+          </p>
+        )}
         {j.technician && <p>Technician · {j.technician}</p>}
         <div className="actions">
           {j.media.map((m) => (

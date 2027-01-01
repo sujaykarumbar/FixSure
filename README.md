@@ -12,6 +12,14 @@ The Render Blueprint provisions the Docker API and a private PostgreSQL database
 
 Set FRONTEND_URL on Render to your exact Vercel origin. Set BACKEND_URL on Vercel to the assigned HTTPS API origin and rebuild the frontend. Without that variable, Vercel shows a read-only catalogue. The Blueprint sets POSTGRES_FILES=true so uploads survive web service restarts. It does not provision external email, SMS, payment or AI credentials. See docs/deployment.md for release checks and operating limits.
 
+## First administrator and booking delivery
+
+On Render, the service owner can copy FIRST_ADMIN_TOKEN from the API service's Environment page into the frontend's /setup page over HTTPS. Use a separate unused administrator email and a strong password of at least 14 characters. Keep the code private. Only the first administrator can be set up this way. Existing accounts are never promoted.
+
+In Users & verification, review the technician's documents, identity, appliance categories and service PIN codes before approving. A customer and a technician can sign in with different emails in separate tabs. Each tab keeps its own session selector. Opening a new tab directly may require signing in again.
+
+A technician receives a job when active, approved and covering both the appliance category and the six-digit PIN. A future request with no invitation history is automatically checked again when a technician is approved. Check My jobs and Notifications. If the appointment has passed, the customer can reschedule. If an earlier invitation was declined, the customer can choose Find more technicians. Invitations stay private to the relevant accounts.
+
 ## Run locally
 
 From the extracted FixSure folder, use Python 3.12 and Docker Compose v2. The setup command creates random local secrets once. It refuses to overwrite configuration.

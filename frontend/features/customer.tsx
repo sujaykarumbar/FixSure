@@ -471,6 +471,8 @@ export function Book({
     pin.length === 6 && selected
       ? '/technicians?pin=' + encodeURIComponent(pin) + '&category=' + selected.category_id
       : '',
+    true,
+    15000,
   )
   if (!devices.data) return <Loading error={devices.error} />
   const needsNew = adding || (!devices.data.length && !id) || (!id && category && !selected)
@@ -639,7 +641,10 @@ export function Book({
                 ))}
               </>
             ) : (
-              <p>No matches yet. Your request will stay open until you retry matching.</p>
+              <p>
+                No verified technician covers this PIN and category yet. We’ll automatically invite a
+                match if one becomes available before your visit.
+              </p>
             )}
           </div>
         )}

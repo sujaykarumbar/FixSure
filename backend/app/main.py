@@ -22,7 +22,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[cfg.frontend_url],
     allow_credentials=True,
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-FixSure-Session"],
     allow_methods=["GET", "PUT", "POST", "DELETE"],
 )
 buckets = defaultdict(deque)

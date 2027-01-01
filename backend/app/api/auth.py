@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 from typing import Annotated
@@ -8,12 +9,12 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 from app.core.db import DB, add, audit, change, check, data, one
 from app.core.settings import cfg
 from app.models import Area, Challenge, Document, Profile, SessionToken, Specialty, Tech, User, now
-from app.schemas import Email, Login, ProfileInput, Register, Reset, Token
+from app.schemas import Email, FirstAdmin, Login, ProfileInput, Register, Reset, Token
 from app.services.notifications import mail
 
 router = APIRouter()
@@ -25,7 +26,20 @@ def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-def issue(db, user, response, s=None):
+def session_scope(request, *, creating=False):
+    scope = request.headers.get("x-fixsure-session", "")
+    if creating and scope == "new":
+        return secrets.token_hex(16)
+    check(not scope or re.fullmatch("[a-f0-9]{32}", scope), "Invalid session selector", 400)
+    return scope
+
+
+def cookie_name(scope):
+    # The selector is not an access credential. Only the HttpOnly cookie authenticates.
+    return "fs_refresh_" + scope if scope else "fs_refresh"
+
+
+def issue(db, user, response, s=None, *, scope=""):
     raw = secrets.token_urlsafe(48)
     if not s:
         s = add(
@@ -49,7 +63,7 @@ def issue(db, user, response, s=None):
         algorithm="HS256",
     )
     response.set_cookie(
-        "fs_refresh",
+        cookie_name(scope),
         raw,
         httponly=True,
         secure=cfg.production,
@@ -57,7 +71,7 @@ def issue(db, user, response, s=None):
         path="/api/auth",
         max_age=1209600,
     )
-    return {"access_token": token, "role": user.role}
+    return {"access_token": token, "role": user.role, "session_scope": scope}
 
 
 def current(db: DB, credentials: Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer())]):
@@ -129,8 +143,33 @@ def revoke(db, id):
     db.execute(update(SessionToken).where(SessionToken.user_id == id).values(revoked=True))
 
 
+@router.post("/auth/first-admin", status_code=201)
+def first_admin(p: FirstAdmin, db: DB, response: Response, request: Request):
+    # Deployment owner must prove access to the dedicated, randomly generated secret.
+    # Never promote an existing account or use the JWT signing key as a setup code.
+    secret = cfg.first_admin_token
+    check(
+        len(secret) >= 32 and secrets.compare_digest(p.token.strip().encode(), secret.encode()),
+        "Invalid setup code or setup is disabled",
+        403,
+    )
+    db.execute(text("SELECT pg_advisory_xact_lock(4711381)"))
+    check(not one(db, User, role="admin"), "Administrator already configured", 409)
+    check(not one(db, User, email=p.email.lower()), "Use a separate, unused email address", 409)
+    u = add(
+        db,
+        User,
+        role="admin",
+        name="Administrator",
+        email=p.email.lower(),
+        password_hash=hasher.hash(p.password),
+    )
+    audit(db, u, "administrator setup", u)
+    return issue(db, u, response, scope=session_scope(request, creating=True))
+
+
 @router.post("/auth/register", status_code=201)
-def register(p: Register, db: DB, response: Response):
+def register(p: Register, db: DB, response: Response, request: Request):
     check(not one(db, User, email=p.email.lower()), "This email is already registered", 409)
     u = add(
         db,
@@ -143,11 +182,14 @@ def register(p: Register, db: DB, response: Response):
     )
     add(db, Tech if u.role == "technician" else Profile, user_id=u.id)
     audit(db, u, "registered", u)
-    return {**issue(db, u, response), "email_state": challenge(db, u, "verify")}
+    return {
+        **issue(db, u, response, scope=session_scope(request, creating=True)),
+        "email_state": challenge(db, u, "verify"),
+    }
 
 
 @router.post("/auth/login")
-def login(p: Login, db: DB, response: Response):
+def login(p: Login, db: DB, response: Response, request: Request):
     user = one(db, User, email=p.email.lower())
     try:
         hasher.verify(user.password_hash if user else dummy, p.password)
@@ -155,13 +197,13 @@ def login(p: Login, db: DB, response: Response):
         check(False, "Incorrect email or password", 401)
     check(user and user.active, "Account unavailable")
     audit(db, user, "login", user)
-    return issue(db, user, response)
+    return issue(db, user, response, scope=session_scope(request, creating=True))
 
 
 def cookie(db, request):
     return db.scalar(
         select(SessionToken)
-        .filter_by(digest=digest(request.cookies.get("fs_refresh", "")))
+        .filter_by(digest=digest(request.cookies.get(cookie_name(session_scope(request)), "")))
         .with_for_update()
     )
 
@@ -172,7 +214,7 @@ def refresh(request: Request, response: Response, db: DB):
     check(s and not s.revoked and s.expires > now(), "Sign in to continue", 401)
     u = db.get(User, s.user_id)
     check(u.active, "Account suspended", 401)
-    return issue(db, u, response, s)
+    return issue(db, u, response, s, scope=session_scope(request))
 
 
 @router.post("/auth/logout")
@@ -180,7 +222,13 @@ def logout(request: Request, response: Response, db: DB):
     s = cookie(db, request)
     if s:
         s.revoked = True
-    response.delete_cookie("fs_refresh", path="/api/auth")
+    response.delete_cookie(
+        cookie_name(session_scope(request)),
+        path="/api/auth",
+        secure=cfg.production,
+        httponly=True,
+        samesite="strict",
+    )
     return {"ok": True}
 
 

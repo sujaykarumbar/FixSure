@@ -9,7 +9,7 @@ import { useSearchParams } from 'next/navigation'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Brand } from '@/components/brand'
-import { api, setToken } from '@/services/api'
+import { api, setToken, selectSession } from '@/services/api'
 const titles: Record<string, string> = {
   login: 'Welcome back',
   register: 'Create your account',
@@ -84,13 +84,14 @@ export function Auth({ page }: { page: string }) {
                   ? { token: new URLSearchParams(location.hash.slice(1)).get('token') || '' }
                   : {}),
               }
-              const r = await api<{ access_token: string; role: string; message: string }>(
-                '/auth/' + page,
-                'POST',
-                payload,
-                false,
-              )
+              const r = await api<{
+                access_token: string
+                session_scope?: string
+                role: string
+                message: string
+              }>('/auth/' + page, 'POST', payload, false)
               if (r.access_token) {
+                selectSession(r.session_scope)
                 setToken(r.access_token)
                 location.assign(
                   r.role === 'technician' && reg
