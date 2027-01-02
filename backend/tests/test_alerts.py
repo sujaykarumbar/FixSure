@@ -210,3 +210,8 @@ def test_read_only_delivery_check(capsys):
     assert "example.com" not in result and salt not in result and pair not in result
     assert "'status': 'verified'" in result and "'invitations': 1" in result
     assert "'customer_alerts': 1" in result and "'submitted': True" in result
+    assert "'both_inboxes': 1" in result and "'technician_job_alerts': 1" in result
+    assert "'customer_dispatch_alerts': 1" in result and "'customer_read': 0" in result
+    api(customer, "POST", "/notifications/read")
+    run(f"{int(time.time()) + 120}:{salt}:{pair}")
+    assert "'customer_read': 1" in capsys.readouterr().out

@@ -9,9 +9,13 @@ from sqlalchemy import func, select, text
 from app.core.db import Factory
 from app.models import (
     Booking,
+    Category,
     Document,
+    File,
+    FilePayload,
     Notice,
     Offer,
+    Payment,
     PushDevice,
     Request,
     SessionToken,
@@ -51,14 +55,54 @@ def report(db, ticket):
 
     c, t = lookup(customer), lookup(technician)
     result = dict(customer=c.role if c else None, technician=t.role if t else None)
-    if result != {"customer": "customer", "technician": "technician"}:
+    result.update(
+        accounts=count(select(User.id)),
+        total_bookings=count(select(Booking.id)),
+        stored_files=count(select(File.id)),
+        payloads=count(select(FilePayload.id)),
+        paid=count(select(Payment.id).where(Payment.paid_at.is_not(None))),
+        categories=count(select(Category.id)),
+        active_sessions=count(
+            select(SessionToken.id).where(~SessionToken.revoked, SessionToken.expires > now())
+        ),
+    )
+    if not c or not t or c.role != "customer" or t.role != "technician":
         return result
     bookings = (
         select(Booking.id)
         .join(Request, Request.id == Booking.request_id)
         .where(Request.customer_id == c.id)
     )
+    # Correlate the exact pair on each booking. A receipt for a waiting request
+    # alone must never count as delivery of an invitation or a dispatch update.
+    invited = select(Offer.booking_id).where(
+        Offer.technician_id == t.id, Offer.booking_id.in_(bookings)
+    )
+
+    def alerts(user_id, *filters):
+        return (
+            select(Notice.booking_id)
+            .where(Notice.user_id == user_id, Notice.booking_id.in_(invited), *filters)
+            .distinct()
+        )
+
+    tech_alerts = alerts(t.id, Notice.body.startswith("New service request · "))
+    customer_dispatch = alerts(
+        c.id,
+        Notice.body.in_(
+            (
+                "A verified technician now covers your request. Invitation sent.",
+                "Request received. Technicians invited.",
+            )
+        )
+        | Notice.body.like("Sent % additional technician invitation(s)."),
+    )
     result.update(
+        technician_job_alerts=count(tech_alerts),
+        customer_dispatch_alerts=count(customer_dispatch),
+        both_inboxes=count(tech_alerts.intersect(customer_dispatch)),
+        technician_read=count(tech_alerts.where(Notice.seen)),
+        customer_read=count(customer_dispatch.where(Notice.seen)),
         customer_active=c.active,
         technician_active=t.active,
         status=db.scalar(select(Tech.status).filter_by(user_id=t.id)),
